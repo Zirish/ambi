@@ -1,0 +1,1155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Ambi·易混字符辨认器</title>
+		<style>
+			:root {
+				color-scheme: light dark;
+				font-family: var(--mono-font), "Inter", "Noto Sans SC", "Noto Sans JP", "Segoe UI", sans-serif;
+				font-size: 16px;
+				--bg-color: #eef2f6;
+				--card-bg: #ffffff;
+				--border-color: #d5deed;
+				--accent-color: #3f69ff;
+				--accent-soft: rgba(63, 105, 255, 0.08);
+				--text-primary: #20304a;
+				--text-secondary: #5a6b88;
+				--shadow: 0 18px 48px rgba(25, 40, 83, 0.1);
+				--mono-font: "JetBrains Mono", "Fira Code", "Cascadia Code", "Source Code Pro", monospace;
+				--serif-font: "Georgia", "Source Han Serif SC", "Noto Serif SC", serif;
+				--sans-font: "Inter", "Noto Sans SC", "Segoe UI", sans-serif;
+			}
+
+			.font-sans { font-family: var(--sans-font) !important; }
+			.font-serif { font-family: var(--serif-font) !important; }
+			.font-mono { font-family: var(--mono-font) !important; }
+
+			@media (prefers-color-scheme: dark) {
+				:root {
+					--bg-color: #0f172a;
+					--card-bg: #1e293b;
+					--border-color: #334155;
+					--text-primary: #f1f5f9;
+					--text-secondary: #94a3b8;
+					--shadow: 0 18px 48px rgba(0, 0, 0, 0.3);
+					--accent-soft: rgba(63, 105, 255, 0.15);
+				}
+			}
+
+			* {
+				box-sizing: border-box;
+			}
+
+			body {
+				margin: 0;
+				min-height: 100vh;
+				background: var(--bg-color);
+				color: var(--text-primary);
+				display: flex;
+				justify-content: center;
+				align-items: stretch;
+				padding: 4vh clamp(24px, 4vw, 64px) 48px;
+				transition: background-color 0.3s ease;
+			}
+
+			#app {
+				width: min(960px, 100%);
+				display: flex;
+				flex-direction: column;
+				gap: 32px;
+			}
+
+			.app-shell {
+				flex: 1;
+				display: flex;
+				flex-direction: column;
+				gap: clamp(32px, 5vw, 48px);
+			}
+
+			.input-section {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 20px;
+				text-align: center;
+			}
+
+			.app-title {
+				margin: 0;
+				font-size: clamp(26px, 4vw, 36px);
+				font-weight: 600;
+				letter-spacing: 0.02em;
+			}
+
+			.subtitle {
+				margin: 0;
+				max-width: 640px;
+				line-height: 1.6;
+				color: var(--text-secondary);
+			}
+
+			.input-wrapper {
+				width: clamp(180px, 34vw, 220px);
+				height: clamp(180px, 34vw, 220px);
+				border-radius: 28px;
+				border: 2px solid transparent;
+				background: linear-gradient(var(--card-bg), var(--card-bg)) padding-box,
+					linear-gradient(140deg, rgba(63, 105, 255, 0.35), rgba(34, 197, 221, 0.2))
+						border-box;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				box-shadow: 0 22px 50px rgba(32, 48, 74, 0.12);
+			}
+
+			.character-input {
+				width: 80%;
+				height: 80%;
+				border: none;
+				border-radius: 20px;
+				background: transparent;
+				color: var(--text-primary);
+				text-align: center;
+				font-size: clamp(72px, 12vw, 92px);
+				font-weight: 500;
+				caret-color: var(--accent-color);
+				outline: none;
+			}
+
+			.character-input::placeholder {
+				color: rgba(90, 107, 136, 0.4);
+			}
+
+			.character-input.is-mono,
+			.char-symbol.is-mono {
+				font-family: var(--mono-font);
+				letter-spacing: 0.04em;
+			}
+
+			.helper {
+				margin: 0;
+				color: var(--text-secondary);
+				font-size: 0.95rem;
+			}
+
+			.results-section {
+				display: flex;
+				justify-content: center;
+			}
+
+			.results-card {
+				width: min(780px, 100%);
+				min-height: clamp(260px, 40vh, 340px);
+				background: var(--card-bg);
+				border-radius: 28px;
+				padding: clamp(24px, 4vw, 36px);
+				box-shadow: var(--shadow);
+				display: flex;
+				flex-direction: column;
+				gap: 18px;
+				border: 1px solid var(--border-color);
+				position: relative;
+				overflow: hidden;
+			}
+
+			.results-card.is-empty {
+				justify-content: center;
+				align-items: center;
+				text-align: center;
+				gap: 12px;
+			}
+
+			.group-header {
+				margin-bottom: 8px;
+			}
+
+			.group-title {
+				margin: 0;
+				font-size: clamp(20px, 3vw, 24px);
+				font-weight: 600;
+			}
+
+			.character-list {
+				list-style: none;
+				margin: 0;
+				padding: 0;
+				display: flex;
+				flex-direction: column;
+				gap: 12px;
+			}
+
+			.character-item {
+				display: flex;
+				align-items: center;
+				gap: 18px;
+				padding: 12px 18px;
+				border-radius: 20px;
+				border: 1px solid transparent;
+				background: rgba(213, 222, 237, 0.15);
+				transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+				cursor: pointer;
+				position: relative;
+			}
+
+			.character-item:hover {
+				background: rgba(213, 222, 237, 0.3);
+				transform: translateY(-2px);
+			}
+
+			.character-item .char-symbol {
+				font-size: 2.4rem;
+				min-width: 3rem;
+				text-align: center;
+				font-weight: 500;
+				color: var(--text-primary);
+			}
+
+			.char-info {
+				flex: 1;
+				display: flex;
+				flex-direction: column;
+				gap: 4px;
+			}
+
+			.char-label {
+				color: var(--text-primary);
+				font-size: 1rem;
+				font-weight: 500;
+			}
+
+			.char-meta {
+				display: flex;
+				align-items: center;
+				gap: 12px;
+			}
+
+			.char-unicode {
+				font-family: var(--mono-font);
+				font-size: 0.8rem;
+				color: var(--text-secondary);
+				background: rgba(0, 0, 0, 0.05);
+				padding: 2px 6px;
+				border-radius: 6px;
+			}
+
+			.copy-hint {
+				font-size: 0.75rem;
+				color: var(--accent-color);
+				opacity: 0;
+				transition: opacity 0.2s;
+			}
+
+			.character-item:hover .copy-hint {
+				opacity: 0.7;
+			}
+
+			.character-item.is-match {
+				border-color: var(--accent-color);
+				background: var(--accent-soft);
+				transform: translateX(6px);
+				box-shadow: 0 4px 12px rgba(63, 105, 255, 0.15);
+			}
+
+			/* Toast Notification */
+			.toast {
+				position: fixed;
+				bottom: 32px;
+				left: 50%;
+				transform: translateX(-50%) translateY(100px);
+				background: var(--text-primary);
+				color: var(--card-bg);
+				padding: 10px 24px;
+				border-radius: 99px;
+				font-size: 0.9rem;
+				font-weight: 500;
+				box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+				transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+				z-index: 1000;
+			}
+
+			.toast.show {
+				transform: translateX(-50%) translateY(0);
+			}
+
+			/* Transitions */
+			.fade-enter-active, .fade-leave-active {
+				transition: opacity 0.3s, transform 0.3s;
+			}
+			.fade-enter-from, .fade-leave-to {
+				opacity: 0;
+				transform: translateY(10px);
+			}
+
+			.list-enter-active, .list-leave-active {
+				transition: all 0.4s ease;
+			}
+			.list-enter-from, .list-leave-to {
+				opacity: 0;
+				transform: translateX(-20px);
+			}
+
+			.placeholder, .placeholder-sub {
+				margin: 0;
+			}
+
+			.placeholder {
+				font-size: 1.2rem;
+				font-weight: 600;
+			}
+
+			.placeholder-sub {
+				color: var(--text-secondary);
+				max-width: 440px;
+				line-height: 1.6;
+				margin-top: 8px;
+			}
+
+			.app-footer {
+				margin-top: auto;
+				text-align: center;
+				color: var(--text-secondary);
+				opacity: 0.6;
+				font-size: 0.85rem;
+				padding-top: 24px;
+			}
+
+			[v-cloak] { display: none; }
+
+			/* Tabs */
+			.tabs {
+				display: flex;
+				justify-content: center;
+				gap: 8px;
+				margin-bottom: 24px;
+				background: rgba(0, 0, 0, 0.03);
+				padding: 6px;
+				border-radius: 16px;
+				width: fit-content;
+				margin-inline: auto;
+			}
+
+			.tab-button {
+				border: none;
+				background: transparent;
+				padding: 8px 24px;
+				border-radius: 12px;
+				font-size: 0.95rem;
+				font-weight: 500;
+				color: var(--text-secondary);
+				cursor: pointer;
+				transition: all 0.2s;
+			}
+
+			.tab-button.active {
+				background: var(--card-bg);
+				color: var(--accent-color);
+				box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+			}
+
+			/* Font Switcher */
+			.font-switcher {
+				display: flex;
+				gap: 8px;
+				justify-content: center;
+				margin-bottom: 16px;
+			}
+
+			.font-btn {
+				padding: 4px 12px;
+				border-radius: 8px;
+				border: 1px solid var(--border-color);
+				background: var(--card-bg);
+				font-size: 0.8rem;
+				cursor: pointer;
+				transition: all 0.2s;
+			}
+
+			.font-btn.active {
+				border-color: var(--accent-color);
+				background: var(--accent-soft);
+				color: var(--accent-color);
+			}
+
+			/* Batch Mode */
+			.batch-container {
+				width: 100%;
+				display: flex;
+				flex-direction: column;
+				gap: 16px;
+			}
+
+			.batch-controls {
+				display: flex;
+				justify-content: flex-end;
+				padding: 0 4px;
+			}
+
+			.toggle-label {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				cursor: pointer;
+				font-size: 0.9rem;
+				color: var(--text-secondary);
+				user-select: none;
+			}
+
+			.toggle-label input {
+				margin: 0;
+				cursor: pointer;
+			}
+
+			.batch-textarea {
+				width: 100%;
+				height: 200px;
+				padding: 20px;
+				border-radius: 20px;
+				border: 2px solid var(--border-color);
+				background: var(--card-bg);
+				color: var(--text-primary);
+				font-size: 1.1rem;
+				line-height: 1.6;
+				outline: none;
+				resize: vertical;
+				transition: border-color 0.2s;
+			}
+
+			.batch-textarea:focus {
+				border-color: var(--accent-color);
+			}
+
+			.batch-preview {
+				width: 100%;
+				min-height: 100px;
+				padding: 20px;
+				border-radius: 20px;
+				background: rgba(213, 222, 237, 0.1);
+				border: 1px dashed var(--border-color);
+				white-space: pre-wrap;
+				word-break: break-all;
+				font-size: 1.1rem;
+				line-height: 1.6;
+			}
+
+			.hl-char {
+				background-color: var(--hl-bg);
+				border-bottom: 3px solid var(--hl-color);
+				padding: 0 2px;
+				border-radius: 2px;
+				cursor: pointer;
+			}
+
+			.legend-grid {
+				display: grid;
+				grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+				gap: 12px;
+				margin-top: 16px;
+			}
+
+			.legend-item {
+				display: flex;
+				align-items: center;
+				gap: 12px;
+				padding: 10px;
+				background: var(--card-bg);
+				border-radius: 12px;
+				border-left: 4px solid var(--hl-color);
+				box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+				cursor: pointer;
+				transition: transform 0.2s;
+			}
+
+			.legend-item:hover {
+				transform: translateX(4px);
+			}
+
+			.legend-sym {
+				font-size: 1.5rem;
+				font-weight: 600;
+				min-width: 2rem;
+				text-align: center;
+			}
+
+			.legend-info {
+				display: flex;
+				flex-direction: column;
+			}
+
+			.legend-name { font-size: 0.85rem; font-weight: 500; }
+			.legend-uni { font-size: 0.75rem; color: var(--text-secondary); font-family: var(--mono-font); }
+
+			@media (max-width: 640px) {
+				body {
+					padding: 24px 16px 48px;
+				}
+				.character-item .char-symbol {
+					font-size: 1.8rem;
+					min-width: 2.2rem;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<div id="app" v-cloak>
+			<main class="app-shell">
+				<section class="input-section">
+					<h1 class="app-title">Ambi</h1>
+					<p class="subtitle">易混字符辨认器</p>
+
+					<nav class="tabs">
+						<button
+							class="tab-button"
+							:class="{ active: activeTab === 'single' }"
+							@click="activeTab = 'single'"
+						>
+							字符识别
+						</button>
+						<button
+							class="tab-button"
+							:class="{ active: activeTab === 'batch' }"
+							@click="activeTab = 'batch'"
+						>
+							批量检测
+						</button>
+					</nav>
+
+					<div class="font-switcher">
+						<button
+							class="font-btn"
+							:class="{ active: currentFont === 'mono' }"
+							@click="currentFont = 'mono'"
+						>
+							等宽 (Mono)
+						</button>
+						<button
+							class="font-btn"
+							:class="{ active: currentFont === 'sans' }"
+							@click="currentFont = 'sans'"
+						>
+							无衬线 (Sans)
+						</button>
+						<button
+							class="font-btn"
+							:class="{ active: currentFont === 'serif' }"
+							@click="currentFont = 'serif'"
+						>
+							衬线 (Serif)
+						</button>
+					</div>
+
+					<div v-if="activeTab === 'single'" class="input-wrapper">
+						<input
+							:class="['character-input', { 'is-mono': isLatinOrDigit(inputChar) }, 'font-' + currentFont]"
+							type="text"
+							aria-label="请输入一个字符"
+							autocomplete="off"
+							autocapitalize="off"
+							spellcheck="false"
+							placeholder="Aa"
+							maxlength="2"
+							:value="inputChar"
+							@input="handleInput"
+							ref="mainInput"
+						/>
+					</div>
+					<div v-else class="batch-container">
+						<div class="batch-controls">
+							<label class="toggle-label" title="开启后将识别 A, B, C 等所有拉丁字母的潜在混淆">
+								<input type="checkbox" v-model="allLettersMode" />
+								全字母模式
+							</label>
+						</div>
+						<textarea
+							class="batch-textarea"
+							placeholder="在此处粘贴大量文本以检测混淆字符..."
+							v-model="batchText"
+							:class="'font-' + currentFont"
+						></textarea>
+					</div>
+
+					<p class="helper">支持拉丁、希腊、西里尔、中日韩等多种混淆库。</p>
+				</section>
+
+				<section class="results-section" aria-live="polite">
+					<div
+						class="results-card"
+						:class="{ 'is-empty': activeTab === 'single' ? !inputChar : !batchText, 'font-': true }"
+					>
+						<!-- Single Mode Results -->
+						<transition v-if="activeTab === 'single'" name="fade" mode="out-in">
+							<div v-if="inputChar" :key="inputChar">
+								<div v-if="matchedGroup">
+									<header class="group-header">
+										<h2 class="group-title">{{ matchedGroup.title }}</h2>
+									</header>
+									<transition-group name="list" tag="ul" class="character-list">
+										<li
+											v-for="item in matchedGroup.characters"
+											:key="item.symbol"
+											class="character-item"
+											:class="[{ 'is-match': item.symbol === inputChar }, 'font-' + currentFont]"
+											@click="copyToClipboard(item.symbol)"
+											title="点击复制字符"
+										>
+											<span
+												:class="['char-symbol', { 'is-mono': isLatinOrDigit(item.symbol) }, 'font-' + currentFont]"
+											>
+												{{ item.symbol }}
+											</span>
+											<div class="char-info">
+												<span class="char-label">{{ item.label }}</span>
+												<div class="char-meta">
+													<code class="char-unicode">{{ getUnicode(item.symbol) }}</code>
+													<span class="copy-hint">点击复制</span>
+												</div>
+											</div>
+										</li>
+									</transition-group>
+								</div>
+								<div v-else class="is-empty">
+									<p class="placeholder">未匹配到混淆组</p>
+									<p class="placeholder-sub">
+										「{{ inputChar }}」的 Unicode 为 {{ getUnicode(inputChar) }}。目前我们的库还在扩充中...
+									</p>
+								</div>
+							</div>
+							<div v-else key="empty">
+								<p class="placeholder">等待输入…</p>
+								<p class="placeholder-sub">
+									试试输入 I, l, 1, 0, O, へ, — 等字符。
+								</p>
+							</div>
+						</transition>
+
+						<!-- Batch Mode Results -->
+						<div v-else class="batch-results">
+							<div v-if="batchText">
+								<div class="batch-preview" :class="'font-' + currentFont" v-html="highlightedBatchHtml"></div>
+
+								<div class="legend-header" style="margin-top: 24px;">
+									<h3 style="margin: 0; font-size: 1.1rem;">识别出的混淆字符 ({{ uniqueFoundChars.length }})</h3>
+									<p style="font-size: 0.85rem; color: var(--text-secondary); margin: 4px 0 16px;">点击下方项可直接复制字符</p>
+								</div>
+
+								<div class="legend-grid">
+									<div
+										v-for="charData in uniqueFoundChars"
+										:key="charData.symbol"
+										class="legend-item"
+										:style="{ '--hl-color': charData.color }"
+										@click="copyToClipboard(charData.symbol)"
+									>
+										<div class="legend-sym" :class="'font-' + currentFont">{{ charData.symbol }}</div>
+										<div class="legend-info">
+											<span class="legend-name">{{ charData.label }}</span>
+											<code class="legend-uni">{{ getUnicode(charData.symbol) }}</code>
+										</div>
+									</div>
+								</div>
+							</div>
+							<div v-else class="is-empty">
+								<p class="placeholder">等待批量输入…</p>
+								<p class="placeholder-sub">
+									输入一段含有相似字符的文本，我们将为您高亮显示。
+								</p>
+							</div>
+						</div>
+					</div>
+				</section>
+			</main>
+
+			<div :class="['toast', { 'show': toastVisible }]">
+				已复制字符: {{ lastCopied }}
+			</div>
+
+			<footer class="app-footer">
+				© Sekiyo 2026
+			</footer>
+		</div>
+
+		<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+		<script>
+			const { createApp } = Vue;
+
+			const groups = [
+				{
+					id: "japanese-he",
+					title: "假名 “he” 字符",
+					characters: [
+						{ symbol: "へ", label: "平假名“へ”" },
+						{ symbol: "ヘ", label: "片假名“ヘ”" }
+					]
+				},
+				{
+					id: "latin-verticals",
+					title: "竖线形状字符",
+					characters: [
+						{ symbol: "I", label: "拉丁大写字母 I" },
+						{ symbol: "l", label: "拉丁小写字母 l" },
+						{ symbol: "Ӏ", label: "西里尔字母 Palochka" },
+						{ symbol: "1", label: "sin² x + cos² x" },
+						{ symbol: "|", label: "管道符 |" },
+						{ symbol: "丨", label: "部首：竖" }
+					]
+				},
+				{
+					id: "letter-O-upper",
+					title: "相近字母 (O)",
+					characters: [
+						{ symbol: "0", label: "e^iπ + 1" },
+						{ symbol: "O", label: "拉丁大写字母 O" },
+						{ symbol: "О", label: "西里尔大写字母 О" },
+						{ symbol: "Ο", label: "希腊大写字母 Omicron" },
+						{ symbol: "〇", label: "汉字零" },
+						{ symbol: "○", label: "空心圆圈 (White Circle)" }
+					]
+				},
+				{
+					id: "letter-o-lower",
+					title: "相近字母 (o)",
+					characters: [
+						{ symbol: "0", label: "e^iπ + 1" },
+						{ symbol: "o", label: "拉丁小写字母 o" },
+						{ symbol: "о", label: "西里尔小写字母 о" },
+						{ symbol: "ο", label: "希腊小写字母 ο" },
+						{ symbol: "〇", label: "汉字零" },
+						{ symbol: "○", label: "空心圆圈 (White Circle)" }
+					]
+				},
+				{
+					id: "letter-A-upper",
+					title: "相近字母 (A)",
+					characters: [
+						{ symbol: "A", label: "拉丁大写字母 A" },
+						{ symbol: "Α", label: "希腊大写字母 Alpha" },
+						{ symbol: "А", label: "西里尔大写字母 A" }
+					]
+				},
+				{
+					id: "letter-a-lower",
+					title: "相近字母 (a)",
+					characters: [
+						{ symbol: "a", label: "拉丁小写字母 a" },
+						{ symbol: "а", label: "西里尔小写字母 a" }
+					]
+				},
+				{
+					id: "letter-b",
+					title: "相近字母 (B)",
+					characters: [
+						{ symbol: "B", label: "拉丁大写字母 B" },
+						{ symbol: "Β", label: "希腊大写字母 Beta" },
+						{ symbol: "В", label: "西里尔大写字母 Ve" }
+					]
+				},
+				{
+					id: "letter-C-upper",
+					title: "相近字母 (C)",
+					characters: [
+						{ symbol: "C", label: "拉丁大写字母 C" },
+						{ symbol: "С", label: "西里尔大写字母 Es" },
+						{ symbol: "Ϲ", label: "希腊大写字母 Lunate Sigma" }
+					]
+				},
+				{
+					id: "letter-c-lower",
+					title: "相近字母 (c)",
+					characters: [
+						{ symbol: "c", label: "拉丁小写字母 c" },
+						{ symbol: "с", label: "西里尔小写字母 es" }
+					]
+				},
+				{
+					id: "letter-E-upper",
+					title: "相近字母 (E)",
+					characters: [
+						{ symbol: "E", label: "拉丁大写字母 E" },
+						{ symbol: "Ε", label: "希腊大写字母 Epsilon" },
+						{ symbol: "Е", label: "西里尔大写字母 Ie" }
+					]
+				},
+				{
+					id: "letter-e-lower",
+					title: "相近字母 (e)",
+					characters: [
+						{ symbol: "e", label: "拉丁小写字母 e" },
+						{ symbol: "е", label: "西里尔小写字母 ie" }
+					]
+				},
+				{
+					id: "letter-h",
+					title: "相近字母 (H)",
+					characters: [
+						{ symbol: "H", label: "拉丁大写字母 H" },
+						{ symbol: "Η", label: "希腊大写字母 Eta" },
+						{ symbol: "Н", label: "西里尔大写字母 En" }
+					]
+				},
+				{
+					id: "letter-k",
+					title: "相近字母 (K)",
+					characters: [
+						{ symbol: "K", label: "拉丁大写字母 K" },
+						{ symbol: "Κ", label: "希腊大写字母 Kappa" },
+						{ symbol: "К", label: "西里尔大写字母 Ka" }
+					]
+				},
+				{
+					id: "letter-m",
+					title: "相近字母 (M)",
+					characters: [
+						{ symbol: "M", label: "拉丁大写字母 M" },
+						{ symbol: "Μ", label: "希腊大写字母 Mu" },
+						{ symbol: "М", label: "西里尔大写字母 Em" }
+					]
+				},
+				{
+					id: "letter-P-upper",
+					title: "相近字母 (P)",
+					characters: [
+						{ symbol: "P", label: "拉丁大写字母 P" },
+						{ symbol: "Ρ", label: "希腊大写字母 Rho" },
+						{ symbol: "Р", label: "西里尔大写字母 Er" }
+					]
+				},
+				{
+					id: "letter-p-lower",
+					title: "相近字母 (p)",
+					characters: [
+						{ symbol: "p", label: "拉丁小写字母 p" },
+						{ symbol: "р", label: "西里尔小写字母 er" }
+					]
+				},
+				{
+					id: "letter-t",
+					title: "相近字母 (T)",
+					characters: [
+						{ symbol: "T", label: "拉丁大写字母 T" },
+						{ symbol: "Τ", label: "希腊大写字母 Tau" },
+						{ symbol: "Т", label: "西里尔大写字母 Te" }
+					]
+				},
+				{
+					id: "letter-x-lower",
+					title: "相近字母 (x)",
+					characters: [
+						{ symbol: "x", label: "拉丁小写字母 x" },
+						{ symbol: "х", label: "西里尔小写字母 kha" },
+						{ symbol: "×", label: "数学乘号" }
+					]
+				},
+				{
+					id: "letter-X-upper",
+					title: "相近字母 (X)",
+					characters: [
+						{ symbol: "X", label: "拉丁大写字母 X" },
+						{ symbol: "Χ", label: "希腊大写字母 Chi" },
+						{ symbol: "Х", label: "西里尔大写字母 Kha" },
+						{ symbol: "×", label: "数学乘号" }
+					]
+				},
+				{
+					id: "letter-y",
+					title: "相近字母 (y)",
+					characters: [
+						{ symbol: "y", label: "拉丁小写字母 y" },
+						{ symbol: "у", label: "西里尔小写字母 u" }
+					]
+				},
+				{
+					id: "hanzi-ri-yue",
+					title: "相近汉字 (日, 曰)",
+					characters: [
+						{ symbol: "日", label: "rì - 日子、日照" },
+						{ symbol: "曰", label: "yuē - 子曰" }
+					]
+				},
+				{
+					id: "hanzi-ji-yi-si",
+					title: "相近汉字 (己, 已, 巳)",
+					characters: [
+						{ symbol: "己", label: "jǐ - 自己" },
+						{ symbol: "已", label: "yǐ - 已经" },
+						{ symbol: "巳", label: "sì - 巳时" }
+					]
+				},
+				{
+					id: "single-quotes",
+					title: "单引号",
+					characters: [
+						{ symbol: "'", label: "半角单引号" },
+						{ symbol: "‘", label: "左单引号" },
+						{ symbol: "’", label: "右单引号" },
+						{ symbol: "`", label: "反引号" },
+						{ symbol: "＇", label: "全角单引号" }
+					]
+				},
+				{
+					id: "double-quotes",
+					title: "双引号",
+					characters: [
+						{ symbol: '"', label: "半角双引号" },
+						{ symbol: "“", label: "左双引号" },
+						{ symbol: "”", label: "右双引号" },
+						{ symbol: "＂", label: "全角双引号" }
+					]
+				},
+				{
+					id: "dash-family",
+					title: "横线与破折号",
+					characters: [
+						{ symbol: "-", label: "连字符/减号 -" },
+						{ symbol: "–", label: "短破折号 (En Dash)" },
+						{ symbol: "—", label: "长破折号 (Em Dash)" },
+						{ symbol: "―", label: "横线符号 (Horizontal Bar)" },
+						{ symbol: "−", label: "数学减号" },
+						{ symbol: "ー", label: "日文长音符号" },
+						{ symbol: "一", label: "中文数字：一" }
+					]
+				},
+				{
+					id: "comma-family",
+					title: "逗号字符",
+					characters: [
+						{ symbol: ",", label: "英文逗号" },
+						{ symbol: "，", label: "中文逗号" }
+					]
+				},
+				{
+					id: "dot-family",
+					title: "点形字符",
+					characters: [
+						{ symbol: "·", label: "间隔号 (Middle Dot)" },
+						{ symbol: "•", label: "项目符号 (Bullet)" },
+						{ symbol: "・", label: "片假名中点" }
+					]
+				},
+				{
+					id: "space-family",
+					title: "空格与零宽字符",
+					characters: [
+						{ symbol: " ", label: "普通空格 (Space)" },
+						{ symbol: "　", label: "全角空格 (Ideographic)" },
+						{ symbol: "\u00A0", label: "不换行空格 (NBSP)" },
+						{ symbol: "\u2002", label: "半字宽空格 (En Space)" },
+						{ symbol: "\u2003", label: "全字宽空格 (Em Space)" },
+						{ symbol: "\u2009", label: "细空格 (Thin Space)" },
+						{ symbol: "\u202F", label: "窄不换行空格 (NNBSP)" },
+						{ symbol: "\u200B", label: "零宽空格 (ZWSP)" },
+						{ symbol: "\u200C", label: "零宽不连字 (ZWNJ)" },
+						{ symbol: "\u200D", label: "零宽连字 (ZWJ)" },
+						{ symbol: "\uFEFF", label: "零宽无中断空格 (BOM/ZWNBSP)" }
+					]
+				}
+			];
+
+			createApp({
+				data() {
+					return {
+						inputChar: "",
+						batchText: "",
+						activeTab: "single", // 'single' | 'batch'
+						currentFont: "mono", // 'mono' | 'sans' | 'serif'
+						allLettersMode: false,
+						groups,
+						toastVisible: false,
+						lastCopied: ""
+					};
+				},
+				computed: {
+					matchedGroup() {
+						if (!this.inputChar) return null;
+						return (
+							this.groups.find((group) =>
+								group.characters.some((item) => item.symbol === this.inputChar)
+							) || null
+						);
+					},
+					allConfusingCharsMap() {
+						const map = new Map();
+						this.groups.forEach(g => {
+							g.characters.forEach(c => {
+								const char = c.symbol;
+								if (!map.has(char)) {
+									map.set(char, { ...c, groupTitle: g.title });
+								}
+							});
+						});
+						return map;
+					},
+					uniqueFoundChars() {
+						if (!this.batchText) return [];
+						const foundSet = new Set();
+						const result = [];
+						const chars = Array.from(this.batchText);
+						
+						// Predefined palette for variety
+						const colors = [
+							"#3f69ff", "#ff4d4f", "#722ed1", "#13c2c2", "#52c41a", 
+							"#faad14", "#eb2f96", "#fa541c", "#2f54eb", "#a0d911"
+						];
+						
+						chars.forEach((char, index) => {
+							if (this.shouldFlagCharacter(char, index, chars) && !foundSet.has(char)) {
+								foundSet.add(char);
+								const meta = this.allConfusingCharsMap.get(char);
+								result.push({
+									...meta,
+									color: colors[result.length % colors.length]
+								});
+							}
+						});
+						return result;
+					},
+					highlightedBatchHtml() {
+						if (!this.batchText) return "";
+						
+						const charToColor = {};
+						this.uniqueFoundChars.forEach(c => {
+							charToColor[c.symbol] = c.color;
+						});
+
+						const escapeHtml = (str) => {
+							const map = {
+								'&': '&amp;',
+								'<': '&lt;',
+								'>': '&gt;',
+								'"': '&quot;',
+								"'": '&#039;'
+							};
+							return str.replace(/[&<>"']/g, m => map[m]);
+						};
+
+						const chars = Array.from(this.batchText);
+						return chars.map((char, index) => {
+							const escaped = escapeHtml(char);
+							if (this.shouldFlagCharacter(char, index, chars) && charToColor[char]) {
+								const color = charToColor[char];
+								const bg = color + "1a";
+								return `<span class="hl-char" style="--hl-color: ${color}; --hl-bg: ${bg}" title="${this.allConfusingCharsMap.get(char).label}">${escaped}</span>`;
+							}
+							return escaped;
+						}).join("");
+					}
+				},
+				mounted() {
+					if (this.$refs.mainInput) this.$refs.mainInput.focus();
+				},
+				watch: {
+					activeTab(newTab) {
+						if (newTab === 'single') {
+							this.$nextTick(() => {
+								if (this.$refs.mainInput) this.$refs.mainInput.focus();
+							});
+						}
+					}
+				},
+				methods: {
+					getScript(char) {
+						if (!char) return 'None';
+						if (/[a-zA-Z]/.test(char)) return 'Latin';
+						if (/[\u0370-\u03FF\u1F00-\u1FFF]/.test(char)) return 'Greek';
+						if (/[\u0400-\u04FF\u0500-\u052F]/.test(char)) return 'Cyrillic';
+						if (/[\u4E00-\u9FFF\u3400-\u4DBF]/.test(char)) return 'Han';
+						if (/[\u3040-\u309F\u30A0-\u30FF]/.test(char)) return 'Japanese';
+						return 'Unknown';
+					},
+					shouldFlagCharacter(char, index, allChars) {
+						const meta = this.allConfusingCharsMap.get(char);
+						if (!meta) return false;
+
+						// In single mode, always flag
+						if (this.activeTab !== 'batch') return true;
+						
+						// In full alphabet mode, always flag
+						if (this.allLettersMode) return true;
+
+						// NON-FULL ALPHABET MODE LOGIC:
+						
+						// 1. Skip standard Latin letters except I and l
+						if (/^[A-Za-z]$/.test(char) && char !== 'I' && char !== 'l') {
+							return false;
+						}
+
+						// 2. Context-aware filtering
+						const charScript = this.getScript(char);
+						const prevChar = allChars[index - 1];
+						const nextChar = allChars[index + 1];
+						const prevScript = this.getScript(prevChar);
+						const nextScript = this.getScript(nextChar);
+
+						// Handle l and I special case: Flag if adjacent to DIFFERENT vertical-like characters
+						if (char === 'I' || char === 'l') {
+							const neighbors = [prevChar, nextChar];
+							const isNearConfusion = neighbors.some(n => {
+								if (!n || n === char) return false; // same char (like 'll') is fine
+								const nMeta = this.allConfusingCharsMap.get(n);
+								return nMeta && nMeta.groupTitle === "竖线形状字符";
+							});
+							if (isNearConfusion) return true;
+						}
+
+						// Case for Space and single quote in Latin context
+						if (char === ' ' || char === "'") {
+							if (prevScript === 'Latin' || nextScript === 'Latin') {
+								return false;
+							}
+						}
+
+						// Hanzi context for certain symbols
+						if (charScript === 'Han' || char === '〇' || char === '一') {
+							if (prevScript === 'Han' || nextScript === 'Han' || prevScript === 'Japanese' || nextScript === 'Japanese') {
+								return false;
+							}
+						}
+
+						// General rule: If in native context, don't flag
+						if (charScript !== 'Unknown' && (prevScript === charScript || nextScript === charScript)) {
+							return false;
+						}
+
+						return true;
+					},
+					handleInput(event) {
+						let rawValue = event.target.value;
+						if (!rawValue) {
+							this.inputChar = "";
+							return;
+						}
+						const normalized = rawValue.normalize ? rawValue.normalize("NFC") : rawValue;
+						const chars = Array.from(normalized);
+						const lastChar = chars[chars.length - 1];
+						this.inputChar = lastChar;
+						event.target.value = this.inputChar;
+					},
+					isLatinOrDigit(char) {
+						if (!char) return false;
+						return /^[A-Za-z0-9\-\|\.\,\/\?\!\@\#\$\s\%\^\&\*\(\)\_\+]$/.test(char);
+					},
+					getUnicode(char) {
+						if (!char) return "";
+						const code = char.codePointAt(0).toString(16).toUpperCase().padStart(4, "0");
+						return `U+${code}`;
+					},
+					async copyToClipboard(text) {
+						try {
+							await navigator.clipboard.writeText(text);
+							this.lastCopied = text;
+							this.showToast();
+						} catch (err) {
+							console.error('无法复制:', err);
+						}
+					},
+					showToast() {
+						this.toastVisible = true;
+						setTimeout(() => {
+							this.toastVisible = false;
+						}, 2000);
+					}
+				}
+			}).mount("#app");
+		</script>
+	</body>
+</html>
